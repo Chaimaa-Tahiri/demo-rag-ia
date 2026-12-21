@@ -208,8 +208,12 @@ async function ask(q){
     // Hors de claude.ai (ex. GitHub Pages) : réponse extractive, on cite les phrases des passages qui répondent le mieux.
     const N=CH.length,idf=w=>{const df=DF.get(w)||0;return Math.log(1+(N-df+.5)/(df+.5))};
     const sents=hits.flatMap((h,i)=>h.c.text.split(/(?<=[.!?])\s+/).map(x=>({x,n:i+1,sc:[...new Set(tok(x))].filter(w=>qs.includes(w)).reduce((a,w)=>a+idf(w),0)+(hits.length-i)*0.01})));
-    const ranked=sents.filter(o=>o.sc>0.5).sort((a,b)=>b.sc-a.sc);
-    const best=ranked.filter((o,i)=>i===0||(i===1&&o.sc>=0.7*ranked[0].sc));
+    // phrases du document le mieux classé ; la 2e phrase doit apporter un mot de la question pas encore couvert, sinon être presque aussi pertinente
+    const top=hits[0].c.doc,terms=o=>[...new Set(tok(o.x))].filter(w=>qs.includes(w));
+    const pool=sents.filter(o=>hits[o.n-1].c.doc===top&&o.sc>0.5).sort((a,b)=>b.sc-a.sc);
+    const best=pool.slice(0,1),cov=new Set(pool[0]?terms(pool[0]):[]);
+    for(const o of pool.slice(1)){if(best.length>=2)break;if(terms(o).some(w=>!cov.has(w))){best.push(o);terms(o).forEach(w=>cov.add(w))}}
+    for(const o of pool.slice(1)){if(best.length>=2)break;if(!best.includes(o)&&o.sc>=0.7*pool[0].sc)best.push(o)}
     $('s3t').textContent='réponse extraite des sources';
     renderAnswer(best.length?best.map(o=>`${o.x} [${o.n}]`).join(' ')+'\n\n(Mode sans IA générative : la réponse reprend les phrases les plus pertinentes des documents. Sur claude.ai, Claude rédige la réponse.)':'Je ne trouve pas cette information dans les documents.');
     return}
