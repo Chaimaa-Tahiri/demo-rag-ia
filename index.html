@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Démo RAG</title>
+<meta name="claude:search" content="Une démo de RAG (génération augmentée par la recherche) : on pose une question, la page cherche les passages utiles dans une base de documents, puis Claude répond en citant ses sources. On voit chaque étape : découpage, recherche avec scores, réponse avec citations cliquables. On peut ajouter ses propres documents texte.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#eef1fb);--mut:light-dark(#4a5170,#a3abcb);--zone:light-dark(#eef2ff,#131a33);--line:light-dark(#d6ddf5,#26304f);--co:#1240e0;--coL:light-dark(#1240e0,#7d9bff);--hi:light-dark(#ffe58a,#5c4a00)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.st b{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.05}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:clamp(16px,3vw,32px)}
+header{background:var(--co);color:#fff;padding-block:22px 20px}
+header h1{font-size:clamp(28px,4vw,42px);margin:0 0 6px}
+header p{margin:0;max-width:68ch;color:#dfe6ff}
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px;padding-block:24px 48px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+form{display:flex;gap:10px;flex-wrap:wrap}
+label{font-weight:600;width:100%}
+textarea,input{font:16px/1.4 Inter,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:6px;padding:10px 12px;width:100%}
+#q{flex:1 1 280px;width:auto;resize:vertical;min-height:48px}
+textarea:focus,input:focus,button:focus-visible,.cite:focus-visible{outline:3px solid var(--coL);outline-offset:1px}
+button{font:600 16px Inter,sans-serif;min-height:48px;padding:0 20px;border:0;border-radius:6px;background:var(--co);color:#fff;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}
+button.ghost{background:var(--zone);color:var(--ink);border:1.5px solid var(--line);min-height:44px;padding:0 14px;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+.chips button{background:var(--zone);color:var(--ink);border:1.5px solid var(--line);font-weight:400;font-size:14px;min-height:44px;padding:0 14px;border-radius:22px}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;margin:0 0 18px;padding:0;list-style:none;background:var(--line);border:2px solid var(--line);border-radius:8px;overflow:hidden}
+@media(max-width:560px){.steps{grid-template-columns:minmax(0,1fr)}}
+.st{background:var(--zone);padding:12px 14px}
+.st b{display:block;font-size:18px}
+.st span{color:var(--mut);font-size:14px}
+.st.on{background:var(--bg);box-shadow:inset 0 -4px 0 var(--co)}
+.answer{border:2px solid var(--co);border-radius:8px;padding:16px 18px;min-height:96px;font-size:17px;margin-bottom:20px;white-space:pre-wrap}
+.answer.empty{border-style:dashed;color:var(--mut)}
+.cite{display:inline-block;min-width:24px;padding:0 6px;margin:0 1px;border-radius:4px;background:var(--co);color:#fff;font:600 13px/22px Inter,sans-serif;text-align:center;text-decoration:none;cursor:pointer}
+h2{font-size:22px;margin:0 0 10px}
+.hit{border:1.5px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:10px;transition:border-color .2s,background .2s}
+.hit.flash{border-color:var(--co);background:var(--zone)}
+.hit header{all:unset;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--mut);margin-bottom:6px}
+.hit header b{color:var(--ink);font-family:"Space Grotesk",sans-serif}
+.bar{flex:1 1 80px;height:6px;background:var(--zone);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--co)}
+.hit p{margin:0;font-size:15px}
+mark{background:var(--hi);color:inherit;border-radius:2px;padding:0 1px}
+aside{background:var(--zone);border-radius:10px;padding:18px;align-self:start}
+.note{font-size:14px;color:var(--mut);margin:0 0 12px}
+#docs{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:8px}
+#docs li{background:var(--bg);border:1.5px solid var(--line);border-radius:8px;padding:10px 12px}
+#docs li.used{border-color:var(--co)}
+#docs li div{display:flex;justify-content:space-between;gap:8px;align-items:center}
+#docs li b{font-family:"Space Grotesk",sans-serif}
+#docs li small{color:var(--mut)}
+#docs li p{margin:4px 0 0;font-size:14px;color:var(--mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.x{background:none;color:var(--mut);min-height:44px;padding:0 8px;font-size:14px}
+details{background:var(--bg);border:1.5px solid var(--line);border-radius:8px;padding:10px 12px}
+summary{cursor:pointer;font-weight:600;min-height:28px}
+details .f{display:grid;gap:8px;margin-top:10px}
+.how{margin-top:16px;font-size:14px;color:var(--mut)}
+.how p{margin:6px 0}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header><div class="wrap">
+<h1>Démo RAG : vos documents répondent</h1>
+<p>Posez une question. La page cherche les passages utiles dans les documents, puis Claude répond uniquement à partir de ces passages, en citant ses sources.</p>
+</div></header>
+<main class="wrap">
+<section>
+<form id="f"><label for="q">Votre question</label>
+<textarea id="q" rows="2" placeholder="Ex. : Combien coûte la livraison en Belgique ?"></textarea>
+<button id="go" type="submit">Demander</button></form>
+<div class="chips" id="chips"></div>
+<ol class="steps" id="steps">
+<li class="st" id="s1"><b>Découper</b><span id="s1t">—</span></li>
+<li class="st" id="s2"><b>Chercher</b><span id="s2t">—</span></li>
+<li class="st" id="s3"><b>Répondre</b><span id="s3t">—</span></li>
+</ol>
+<div class="answer empty" id="ans" aria-live="polite">La réponse de Claude apparaîtra ici, avec ses sources entre crochets.</div>
+<h2 id="hh" hidden>Passages trouvés</h2>
+<div id="hits"></div>
+</section>
+<aside>
+<h2>Base de documents</h2>
+<p class="note">Exemple fictif : la FAQ d'une boutique en ligne de cosmétiques, « Maison Solène ».</p>
+<ul id="docs"></ul>
+<details><summary>Ajouter un document</summary>
+<div class="f">
+<label for="nt">Titre</label><input id="nt" placeholder="Ex. : Conditions de vente">
+<label for="nx">Texte</label><textarea id="nx" rows="6" placeholder="Collez le texte ici…"></textarea>
+<label for="nf">Ou un fichier .txt / .md</label><input id="nf" type="file" accept=".txt,.md,text/plain,text/markdown">
+<button id="add" type="button">Ajouter à la base</button>
+<button id="reset" type="button" class="ghost">Revenir aux documents d'exemple</button>
+</div></details>
+<div class="how"><p><b>Comment ça marche.</b> Chaque document est découpé en passages d'environ 70 mots. La recherche classe les passages par pertinence (algorithme BM25, le même principe que les moteurs de recherche). Les 4 meilleurs sont envoyés à Claude avec la consigne de ne répondre qu'à partir d'eux.</p>
+<p>Si l'information n'est dans aucun document, Claude le dit au lieu d'inventer.</p></div>
+</aside>
+</main>
+<script>
+{
+const SAMPLE=[
+{id:'livraison',title:'Livraison',text:`Nous livrons en France métropolitaine en 2 à 3 jours ouvrés par Colissimo. La livraison est offerte dès 49 € d'achat ; en dessous, elle coûte 4,90 €. La livraison en point relais coûte 3,90 € et prend 3 à 4 jours ouvrés.
+
+Les commandes passées avant 13 h du lundi au vendredi sont expédiées le jour même. Les commandes du week-end partent le lundi.
+
+Nous livrons aussi en Belgique, au Luxembourg et en Suisse en 4 à 6 jours ouvrés, pour 9,90 €. Pour la Suisse, des frais de douane peuvent s'ajouter à la réception. Nous ne livrons pas encore hors d'Europe.`},
+{id:'retours',title:'Retours et remboursements',text:`Vous disposez de 30 jours après réception pour retourner un produit non ouvert. L'étiquette de retour est gratuite pour la France : elle se télécharge depuis votre compte, rubrique « Mes commandes ».
+
+Pour des raisons d'hygiène, un produit ouvert ne peut pas être repris, sauf s'il présente un défaut (flacon cassé, pompe défectueuse, produit altéré). Dans ce cas, envoyez une photo au service client et nous le remplaçons sans frais.
+
+Le remboursement est fait sur le moyen de paiement d'origine, au plus tard 7 jours après la réception du retour dans notre entrepôt.`},
+{id:'fidelite',title:'Programme fidélité',text:`Le programme fidélité est gratuit et automatique dès la création d'un compte. Chaque euro dépensé rapporte 1 point.
+
+100 points donnent droit à un bon de réduction de 5 €, utilisable sur la commande suivante. Les points sont valables 12 mois après leur obtention.
+
+Pendant le mois de votre anniversaire, tous vos achats rapportent le double de points. Les points ne sont pas cumulables avec les codes promo des soldes.`},
+{id:'produits',title:'Nos produits',text:`Tous nos soins sont fabriqués à Grasse, sans parabènes ni silicones. Ils sont vegan, à l'exception du baume nourrissant qui contient de la cire d'abeille.
+
+Nos produits sont testés sous contrôle dermatologique, jamais sur les animaux. Les flacons sont en verre ou en plastique recyclé, et recyclables.
+
+La gamme comprend des crèmes visage, des sérums, des huiles pour le corps, des savons solides et des baumes à lèvres. Nous ne vendons pas de parfums ni de maquillage.`},
+{id:'contact',title:'Service client',text:`Le service client répond par chat et par e-mail du lundi au vendredi, de 9 h à 18 h. Nous répondons à tous les messages sous 24 heures ouvrées.
+
+Notre boutique de Lyon est ouverte du mardi au samedi, de 10 h à 19 h. Les commandes en ligne peuvent y être retirées gratuitement sous 48 heures.
+
+Pour suivre une commande, utilisez le numéro de suivi envoyé par e-mail au moment de l'expédition.`}
+];
+const QUESTIONS=['Combien coûte la livraison en Belgique ?','Puis-je renvoyer une crème déjà ouverte ?','Combien valent 100 points fidélité ?','Vos produits sont-ils vegan ?','Vendez-vous du parfum ?','Avez-vous une boutique physique ?'];
+const KEY='rag-demo-docs-v1';
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let docs;
+try{docs=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!Array.isArray(docs)||!docs.length)docs=SAMPLE.slice();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(docs))}catch(e){}};
+
+const STOP=new Set(('le la les un une des de du d l et ou en a au aux pour par sur dans avec sans ce ces cet cette c est sont qui que qu quoi dont je j tu il elle on nous vous ils elles mon ma mes ton ta tes votre vos notre nos leur leurs se s sa son ses ne n pas plus y me m te t etre avoir ai as avez ont fait faire comment quel quelle quels quelles combien puis peut peux pouvez puisse faut est-ce ca cela si tout tous toute toutes tres bien aussi deja encore chez quand ou').split(' '));
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const stem=w=>w.length>4?w.replace(/(ements|ement|ations|ation|euses|euse|eurs|eur|ees|ee|es|s|x|e)$/,''):w.replace(/s$/,'');
+const tok=s=>(norm(s).match(/[a-z0-9]+/g)||[]).filter(w=>w.length>1&&!STOP.has(w)).map(stem);
+
+let CH=[],DF=new Map(),AVG=1;
+function chunkDoc(d){
+  const out=[];let cur=[];
+  const flush=()=>{if(cur.length){out.push(cur.join(' '));cur=[]}};
+  for(const para of d.text.split(/\n\s*\n/)){
+    const words=para.trim().split(/\s+/).filter(Boolean);
+    if(!words.length)continue;
+    if(cur.length+words.length>90)flush();
+    if(words.length>90){for(let i=0;i<words.length;i+=70)out.push(words.slice(i,i+70).join(' '))}
+    else cur.push(...words);
+    if(cur.length>=55)flush();
+  }
+  flush();
+  return out.map((text,i)=>({doc:d,i,text}));
+}
+function build(){
+  CH=docs.flatMap(chunkDoc);
+  DF=new Map();let tot=0;
+  for(const c of CH){c.t=tok(c.doc.title+' '+c.text);tot+=c.t.length;for(const w of new Set(c.t))DF.set(w,(DF.get(w)||0)+1)}
+  AVG=tot/Math.max(1,CH.length);
+  $('s1t').textContent=`${docs.length} documents → ${CH.length} passages`;
+}
+function search(q,k=4){
+  const qs=[...new Set(tok(q))],N=CH.length,k1=1.4,b=0.75;
+  const scored=CH.map(c=>{
+    let s=0;const tf=new Map();for(const w of c.t)tf.set(w,(tf.get(w)||0)+1);
+    for(const w of qs){const f=tf.get(w);if(!f)continue;const df=DF.get(w)||0;const idf=Math.log(1+(N-df+.5)/(df+.5));s+=idf*f*(k1+1)/(f+k1*(1-b+b*c.t.length/AVG))}
+    return{c,s};
+  }).filter(x=>x.s>0).sort((a,b)=>b.s-a.s).slice(0,k);
+  return{qs,hits:scored};
+}
+function markTerms(text,qs){
+  return text.split(/(\s+)/).map(w=>{const t=tok(w);return t.length&&qs.includes(t[0])?`<mark>${esc(w)}</mark>`:esc(w)}).join('');
+}
+function renderDocs(used=new Set()){
+  $('docs').innerHTML=docs.map((d,i)=>{const n=CH.filter(c=>c.doc===d).length;return `<li class="${used.has(d)?'used':''}"><div><b>${esc(d.title)}</b>${d.custom?`<button class="x" data-del="${i}" type="button">Retirer</button>`:`<small>${n} passage${n>1?'s':''}</small>`}</div><p>${esc(d.text.slice(0,160))}</p></li>`}).join('');
+}
+$('chips').innerHTML=QUESTIONS.map(q=>`<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join('');
+
+const sampleP=window.claude?.use?window.claude.use('sample').catch(()=>null):Promise.resolve(null);
+let ctrl=null,lastHits=[];
+const step=(n)=>['s1','s2','s3'].forEach((id,i)=>$(id).classList.toggle('on',i===n));
+
+function renderAnswer(text){
+  const el=$('ans');el.classList.remove('empty');
+  el.innerHTML=esc(text).replace(/\[(\d+)\]/g,(m,n)=>lastHits[n-1]?`<a class="cite" href="#" data-n="${n}" title="Voir la source ${n}">${n}</a>`:m);
+}
+async function ask(q){
+  q=q.trim();if(!q)return;
+  if(ctrl)ctrl.abort();
+  build();
+  step(1);
+  const {qs,hits}=search(q);
+  lastHits=hits;
+  $('s2t').textContent=hits.length?`${hits.length} passage${hits.length>1?'s':''} retenu${hits.length>1?'s':''} sur ${CH.length}`:'aucun passage pertinent';
+  const max=hits[0]?.s||1;
+  $('hh').hidden=!hits.length;
+  $('hits').innerHTML=hits.map((h,i)=>`<article class="hit" id="h${i+1}"><header><b>[${i+1}] ${esc(h.c.doc.title)}</b><span>score ${h.s.toFixed(2)}</span><span class="bar"><i style="width:${Math.round(100*h.s/max)}%"></i></span></header><p>${markTerms(h.c.text,qs)}</p></article>`).join('');
+  renderDocs(new Set(hits.map(h=>h.c.doc)));
+  const el=$('ans');
+  if(!hits.length){step(2);$('s3t').textContent='pas d\u2019appel à Claude';el.classList.remove('empty');el.textContent='Aucun passage des documents ne parle de cette question. Sans source, la démo préfère ne rien répondre plutôt qu\u2019inventer.';return}
+  step(2);$('s3t').textContent='Claude rédige…';
+  el.classList.add('empty');el.textContent='Claude lit les passages…';
+  const sample=await sampleP;
+  if(!sample){
+    // Hors de claude.ai (ex. GitHub Pages) : réponse extractive, on cite les phrases des passages qui répondent le mieux.
+    const sents=hits.flatMap((h,i)=>h.c.text.split(/(?<=[.!?])\s+/).map(x=>({x,n:i+1,sc:tok(x).filter(w=>qs.includes(w)).length+(hits.length-i)*0.01})));
+    const best=sents.filter(o=>o.sc>=1).sort((a,b)=>b.sc-a.sc).slice(0,2);
+    $('s3t').textContent='réponse extraite des sources';
+    renderAnswer(best.length?best.map(o=>`${o.x} [${o.n}]`).join(' ')+'\n\n(Mode sans IA générative : la réponse reprend les phrases les plus pertinentes des documents. Sur claude.ai, Claude rédige la réponse.)':'Je ne trouve pas cette information dans les documents.');
+    return}
+  const ctx=hits.map((h,i)=>`[${i+1}] (document : ${h.c.doc.title})\n${h.c.text}`).join('\n\n');
+  const prompt=`Tu es l'assistant du service client. Réponds en français, en 1 à 4 phrases claires, UNIQUEMENT à partir des passages ci-dessous. Après chaque information, indique le numéro du passage utilisé entre crochets, par exemple [2]. Si les passages ne contiennent pas la réponse, réponds exactement : « Je ne trouve pas cette information dans les documents. » N'invente rien et n'utilise pas tes connaissances générales. Pas de titre, pas de liste, pas de Markdown.\n\nPassages :\n${ctx}\n\nQuestion : ${q}`;
+  ctrl=new AbortController();const my=ctrl;
+  $('go').disabled=true;
+  try{
+    const r=await sample(prompt,{signal:my.signal,modelTier:'default',onText:({text})=>{if(my===ctrl)renderAnswer(text)}});
+    if(my===ctrl){renderAnswer(r.text);$('s3t').textContent='réponse avec sources'}
+  }catch(e){
+    if(my!==ctrl)return;
+    el.classList.remove('empty');
+    if(e?.code==='not_granted')el.textContent='La réponse de Claude n\u2019a pas été autorisée dans cette vue. Les passages trouvés restent visibles ci-dessous.';
+    else if(e?.code==='rate_limited')el.textContent='Trop de questions d\u2019un coup. Réessayez dans un moment.';
+    else if(e?.name!=='AbortError')el.textContent='La réponse n\u2019a pas pu être générée. Réessayez.';
+    $('s3t').textContent='échec';
+  }finally{if(my===ctrl)$('go').disabled=false}
+}
+$('f').addEventListener('submit',e=>{e.preventDefault();ask($('q').value)});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();ask($('q').value)}});
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button[data-q]');if(!b)return;$('q').value=b.dataset.q;ask(b.dataset.q)});
+$('ans').addEventListener('click',e=>{const a=e.target.closest('.cite');if(!a)return;e.preventDefault();const h=$('h'+a.dataset.n);if(!h)return;h.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});h.classList.add('flash');setTimeout(()=>h.classList.remove('flash'),1600)});
+$('docs').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;docs.splice(+b.dataset.del,1);save();build();renderDocs()});
+$('nf').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;$('nx').value=await f.text();if(!$('nt').value)$('nt').value=f.name.replace(/\.[^.]+$/,'')});
+$('add').addEventListener('click',()=>{const title=$('nt').value.trim()||'Mon document',text=$('nx').value.trim();if(!text){$('nx').focus();return}docs.push({id:'c'+Date.now(),title,text,custom:true});save();build();renderDocs();$('nt').value='';$('nx').value='';$('nf').value=''});
+$('reset').addEventListener('click',()=>{docs=SAMPLE.slice();try{localStorage.removeItem(KEY)}catch(e){}build();renderDocs()});
+build();renderDocs();step(0);
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body></html>
